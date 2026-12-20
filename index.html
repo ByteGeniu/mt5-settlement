@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MT5 合资账户结算计算器</title>
+    <!-- 引入 Tailwind CSS 进行响应式布局和样式设计 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* 确保所有数字等宽对齐，便于财务核对 */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* 隐藏数字输入框的默认上下箭头 */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen py-6 px-4 sm:py-10 sm:px-6 lg:px-8">
+
+    <div class="max-w-4xl mx-auto space-y-6">
+        
+        <!-- 头部标题区域 -->
+        <header class="text-center space-y-2">
+            <div class="inline-flex items-center justify-center px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-medium tracking-wide mb-1">
+                MT5 合资账单透明结算工具
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                合资账户收益结算计算器
+            </h1>
+            <p class="text-sm text-slate-500">
+                投资人：常鸣（主操作人）、周宇、王成 &nbsp;|&nbsp; 合资总本金：<span id="headerTotalCapital" class="font-semibold text-slate-700 tabular-nums">10,176.51</span>
+            </p>
+        </header>
+
+        <!-- 出入金占比计算 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">出入金占比计算</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        净出资 = 初始本金 + 入金 − 出金；占比按净出资 / 合计净出资自动重算，并同步到下方结算。
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="resetCapitalFlows()" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95">
+                        重置出入金
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto -mx-1">
+                <table class="w-full min-w-[640px] text-sm">
+                    <thead>
+                        <tr class="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+                            <th class="pb-2.5 pr-3 font-medium">投资人</th>
+                            <th class="pb-2.5 pr-3 font-medium text-right">初始本金</th>
+                            <th class="pb-2.5 pr-3 font-medium text-right">入金 (+)</th>
+                            <th class="pb-2.5 pr-3 font-medium text-right">出金 (−)</th>
+                            <th class="pb-2.5 pr-3 font-medium text-right">净出资</th>
+                            <th class="pb-2.5 font-medium text-right">出资占比</th>
+                        </tr>
+                    </thead>
+                    <tbody id="capitalFlowBody">
+                        <!-- 由 JS 渲染 -->
+                    </tbody>
+                    <tfoot>
+                        <tr class="border-t border-slate-200 text-sm font-semibold text-slate-900">
+                            <td class="pt-3 pr-3">合计</td>
+                            <td class="pt-3 pr-3 text-right tabular-nums" id="sumInitialCapital">0.00</td>
+                            <td class="pt-3 pr-3 text-right tabular-nums text-emerald-600" id="sumDeposit">0.00</td>
+                            <td class="pt-3 pr-3 text-right tabular-nums text-rose-600" id="sumWithdraw">0.00</td>
+                            <td class="pt-3 pr-3 text-right tabular-nums" id="sumNetCapital">0.00</td>
+                            <td class="pt-3 text-right tabular-nums" id="sumRatio">100.00%</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap gap-3 pt-1 text-xs sm:text-sm text-slate-600 bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
+                <div>当前合计净出资：<span id="flowTotalCapital" class="font-semibold text-slate-900 tabular-nums">10,176.51</span></div>
+                <div class="text-slate-300 hidden sm:inline">|</div>
+                <div>净出入金合计：<span id="flowNetIO" class="font-semibold tabular-nums">0.00</span></div>
+            </div>
+        </section>
+
+        <!-- 顶部核心输入与快捷按钮卡片 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div class="flex-1">
+                    <label for="equityInput" class="block text-sm font-semibold text-slate-700 mb-2">
+                        当前 MT5 账户最终总净值 (E)
+                    </label>
+                    <div class="relative rounded-xl shadow-sm">
+                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
+                            <span class="text-slate-400 font-semibold text-lg">$</span>
+                        </div>
+                        <input 
+                            type="number" 
+                            id="equityInput" 
+                            step="0.01" 
+                            min="0"
+                            value="10176.51"
+                            class="block w-full rounded-xl border border-slate-300 bg-slate-50 py-3.5 pl-9 pr-4 text-xl sm:text-2xl font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition"
+                            placeholder="请输入总净值"
+                        >
+                    </div>
+                </div>
+                
+                <!-- 整体账户盈亏摘要 -->
+                <div class="flex sm:flex-col justify-between items-center sm:items-end bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-xl border sm:border-0 border-slate-100">
+                    <span class="text-xs font-medium text-slate-500">当前总盈亏 (较总本金)</span>
+                    <div id="totalPnlDisplay" class="text-lg sm:text-xl font-bold tabular-nums text-slate-700">
+                        0.00 (0.00%)
+                    </div>
+                </div>
+            </div>
+
+            <!-- 快捷测试按钮 -->
+            <div class="mt-5 pt-4 border-t border-slate-100">
+                <div class="text-xs font-medium text-slate-400 mb-2.5">快捷节点试算：</div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="setEquity(10176.51)" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95">
+                        初始本金 10,176.51
+                    </button>
+                    <button type="button" onclick="setEquity(10454.05)" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 transition active:scale-95">
+                        周宇回本 10,454.05
+                    </button>
+                    <button type="button" onclick="setEquity(16979.65)" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-100 transition active:scale-95">
+                        王成回本 16,979.65
+                    </button>
+                    <button type="button" onclick="setEquity(20353.02)" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-100 transition active:scale-95">
+                        翻倍 20,353.02
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 三人核心结算卡片区（响应式网格：手机1列，PC 3列） -->
+        <section id="cardsContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+            <!-- 由 JavaScript 动态渲染 -->
+        </section>
+
+        <!-- 底部操作区：一键复制微信结算明细 -->
+        <section class="flex flex-col items-center gap-3">
+            <button 
+                type="button" 
+                id="copyBtn"
+                onclick="copySettlementText()"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm sm:text-base shadow-md shadow-slate-900/10 transition active:scale-95"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                </svg>
+                一键复制结算明细（发微信）
+            </button>
+
+            <!-- 复制成功提示（替代 alert） -->
+            <div id="toastMessage" class="opacity-0 pointer-events-none transition-opacity duration-300 text-xs sm:text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-4 py-2 rounded-lg">
+                已复制，可直接发给周宇和王成
+            </div>
+        </section>
+
+        <!-- 计算规则说明（可折叠） -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <button 
+                type="button" 
+                onclick="toggleRules()"
+                class="w-full flex items-center justify-between p-5 text-left hover:bg-slate-50 transition"
+            >
+                <div class="flex items-center gap-2.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span class="font-semibold text-slate-900 text-sm sm:text-base">计算规则与公式说明（点击展开/收起）</span>
+                </div>
+                <svg id="rulesArrow" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-slate-400 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+            </button>
+
+            <div id="rulesContent" class="hidden px-5 pb-5 pt-1 text-xs sm:text-sm text-slate-600 space-y-3 border-t border-slate-100 leading-relaxed">
+                <div>
+                    <h4 class="font-semibold text-slate-800 mb-1">1. 出入金与出资占比</h4>
+                    <p class="mb-1">净出资 = 初始本金 + 入金 − 出金；出资占比 = 个人净出资 ÷ 三人净出资合计。</p>
+                    <p class="mb-1 text-slate-500">默认（无出入金时）初始占比：</p>
+                    <ul class="list-disc pl-5 space-y-1 tabular-nums">
+                        <li><strong>常鸣</strong>（主操作人）：4,992.22 ÷ 10,176.51 ≈ <strong>49.0563%</strong></li>
+                        <li><strong>周宇</strong>：4,279.29 ÷ 10,176.51 ≈ <strong>42.0507%</strong></li>
+                        <li><strong>王成</strong>：905.00 ÷ 10,176.51 ≈ <strong>8.8930%</strong></li>
+                    </ul>
+                    <p class="mt-1">发生出入金后，上方表格会实时重算占比，并同步到三人结算卡片与微信明细。</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-slate-800 mb-1">2. 分成前基础价值</h4>
+                    <p>每人基础价值 = 当前 MT5 最终总净值 (E) × 各自精确出资占比。</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-slate-800 mb-1">3. 高水位线（回本线）与 5% 业绩分成规则</h4>
+                    <p>常鸣作为主操作人，仅对周宇和王成<strong>超过其历史回本线</strong>的盈利部分提取 <strong>5%</strong> 分成：</p>
+                    <ul class="list-disc pl-5 space-y-1 mt-1 tabular-nums">
+                        <li><strong>周宇回本线：4,396.00</strong>（总净值需达约 <strong>10,454.05</strong> 才开始计算分成）<br>分成 = max(0, (周宇基础价值 - 4,396.00) × 5%)</li>
+                        <li><strong>王成回本线：1,510.00</strong>（总净值需达约 <strong>16,979.65</strong> 才开始计算分成）<br>分成 = max(0, (王成基础价值 - 1,510.00) × 5%)</li>
+                        <li><strong>常鸣总分成</strong> = 周宇分成 + 王成分成</li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-slate-800 mb-1">4. 最终到手金额</h4>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><strong>周宇 / 王成</strong> = 基础价值 − 应付 5% 分成</li>
+                        <li><strong>常鸣</strong> = 基础价值 + 收到的总分成</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <footer class="text-center text-xs text-slate-400 pt-2">
+            提示：本页为纯前端离线计算工具，所有数据仅在您的浏览器本地运算，不会上传至任何服务器。
+        </footer>
+    </div>
+
+    <script>
+        // 核心基础数据配置（初始本金固定；出入金可调）
+        const INITIAL_TOTAL_CAPITAL = 10176.51;
+        const INVESTORS = [
+            {
+                id: 'chang',
+                name: '常鸣',
+                role: '主操作人',
+                initialCapital: 4992.22,
+                deposit: 0,
+                withdraw: 0,
+                hwm: null, // 无高水位线
+                isOperator: true
+            },
+            {
+                id: 'zhou',
+                name: '周宇',
+                role: '投资人',
+                initialCapital: 4279.29,
+                deposit: 0,
+                withdraw: 0,
+                hwm: 4396.00, // 回本线
+                isOperator: false
+            },
+            {
+                id: 'wang',
+                name: '王成',
+                role: '投资人',
+                initialCapital: 905.00,
+                deposit: 0,
+                withdraw: 0,
+                hwm: 1510.00, // 回本线
+                isOperator: false
+            }
+        ];
+
+        // 格式化金额为千分位并保留2位小数
+        function fmt(num) {
+            return Number(num).toLocaleString('zh-CN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        // 格式化带正负号的盈亏金额
+        function fmtSigned(num) {
+            const prefix = num > 0.004 ? '+' : (num < -0.004 ? '' : '');
+            return prefix + fmt(num);
+        }
+
+        function parseMoney(val) {
+            const n = parseFloat(val);
+            return isNaN(n) || n < 0 ? 0 : n;
+        }
+
+        // 根据出入金得到当前净出资与占比
+        function getCapitalState() {
+            const people = INVESTORS.map(p => {
+                const netCapital = p.initialCapital + p.deposit - p.withdraw;
+                return { ...p, netCapital };
+            });
+            const totalCapital = people.reduce((s, p) => s + p.netCapital, 0);
+            const withRatio = people.map(p => ({
+                ...p,
+                capital: p.netCapital,
+                ratio: totalCapital > 0 ? p.netCapital / totalCapital : 0
+            }));
+            return { people: withRatio, totalCapital };
+        }
+
+        // 计算三人结算结果
+        function calculateAll(equity) {
+            const { people, totalCapital } = getCapitalState();
+            const chang = people[0];
+            const zhou = people[1];
+            const wang = people[2];
+
+            // 1. 基础价值
+            const changBase = equity * chang.ratio;
+            const zhouBase = equity * zhou.ratio;
+            const wangBase = equity * wang.ratio;
+
+            // 2. 5% 分成计算（超过高水位线才算）
+            const zhouFee = Math.max(0, (zhouBase - zhou.hwm) * 0.05);
+            const wangFee = Math.max(0, (wangBase - wang.hwm) * 0.05);
+            const totalFeeToChang = zhouFee + wangFee;
+
+            // 3. 最终到手与净盈亏（相对当前净出资）
+            return {
+                totalCapital,
+                results: [
+                    {
+                        ...chang,
+                        baseValue: changBase,
+                        fee: totalFeeToChang,
+                        finalValue: changBase + totalFeeToChang,
+                        pnl: (changBase + totalFeeToChang) - chang.netCapital,
+                        recovered: true
+                    },
+                    {
+                        ...zhou,
+                        baseValue: zhouBase,
+                        fee: zhouFee,
+                        finalValue: zhouBase - zhouFee,
+                        pnl: (zhouBase - zhouFee) - zhou.netCapital,
+                        recovered: zhouBase >= zhou.hwm
+                    },
+                    {
+                        ...wang,
+                        baseValue: wangBase,
+                        fee: wangFee,
+                        finalValue: wangBase - wangFee,
+                        pnl: (wangBase - wangFee) - wang.netCapital,
+                        recovered: wangBase >= wang.hwm
+                    }
+                ]
+            };
+        }
+
+        let capitalFlowTableReady = false;
+
+        // 首次构建出入金表（保留输入框，避免输入时失焦）
+        function buildCapitalFlowTable() {
+            const body = document.getElementById('capitalFlowBody');
+            body.innerHTML = INVESTORS.map((p, idx) => `
+                <tr class="border-b border-slate-50">
+                    <td class="py-2.5 pr-3">
+                        <div class="font-semibold text-slate-900">${p.name}</div>
+                        <div class="text-xs text-slate-400">${p.role}</div>
+                    </td>
+                    <td class="py-2.5 pr-3 text-right tabular-nums text-slate-700">${fmt(p.initialCapital)}</td>
+                    <td class="py-2.5 pr-3">
+                        <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value=""
+                            placeholder="0.00"
+                            data-idx="${idx}"
+                            data-field="deposit"
+                            oninput="onCapitalFlowInput(this)"
+                            class="w-28 ml-auto block rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-right text-sm tabular-nums text-emerald-700 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                        >
+                    </td>
+                    <td class="py-2.5 pr-3">
+                        <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value=""
+                            placeholder="0.00"
+                            data-idx="${idx}"
+                            data-field="withdraw"
+                            oninput="onCapitalFlowInput(this)"
+                            class="w-28 ml-auto block rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-right text-sm tabular-nums text-rose-700 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                        >
+                    </td>
+                    <td class="py-2.5 pr-3 text-right tabular-nums font-semibold text-slate-900" data-net="${idx}">${fmt(p.initialCapital)}</td>
+                    <td class="py-2.5 text-right tabular-nums font-semibold text-blue-700" data-ratio="${idx}">0.0000%</td>
+                </tr>
+            `).join('');
+            capitalFlowTableReady = true;
+        }
+
+        // 仅刷新占比/合计等计算结果
+        function updateCapitalFlowStats() {
+            if (!capitalFlowTableReady) buildCapitalFlowTable();
+
+            const { people, totalCapital } = getCapitalState();
+            people.forEach((p, idx) => {
+                const netEl = document.querySelector(`[data-net="${idx}"]`);
+                const ratioEl = document.querySelector(`[data-ratio="${idx}"]`);
+                if (netEl) {
+                    netEl.textContent = fmt(p.netCapital);
+                    netEl.className = `py-2.5 pr-3 text-right tabular-nums font-semibold ${
+                        p.netCapital < -0.004 ? 'text-rose-600' : 'text-slate-900'
+                    }`;
+                }
+                if (ratioEl) {
+                    ratioEl.textContent = `${(p.ratio * 100).toFixed(4)}%`;
+                }
+            });
+
+            const sumInitial = people.reduce((s, p) => s + p.initialCapital, 0);
+            const sumDeposit = people.reduce((s, p) => s + p.deposit, 0);
+            const sumWithdraw = people.reduce((s, p) => s + p.withdraw, 0);
+            const netIO = sumDeposit - sumWithdraw;
+
+            document.getElementById('sumInitialCapital').textContent = fmt(sumInitial);
+            document.getElementById('sumDeposit').textContent = fmt(sumDeposit);
+            document.getElementById('sumWithdraw').textContent = fmt(sumWithdraw);
+            document.getElementById('sumNetCapital').textContent = fmt(totalCapital);
+            document.getElementById('sumRatio').textContent = totalCapital > 0 ? '100.00%' : '—';
+            document.getElementById('flowTotalCapital').textContent = fmt(totalCapital);
+            document.getElementById('headerTotalCapital').textContent = fmt(totalCapital);
+
+            const netIOEl = document.getElementById('flowNetIO');
+            netIOEl.textContent = fmtSigned(netIO);
+            netIOEl.className = `font-semibold tabular-nums ${
+                netIO > 0.004 ? 'text-emerald-600' : (netIO < -0.004 ? 'text-rose-600' : 'text-slate-700')
+            }`;
+        }
+
+        function onCapitalFlowInput(el) {
+            const idx = Number(el.dataset.idx);
+            const field = el.dataset.field;
+            INVESTORS[idx][field] = parseMoney(el.value);
+            render();
+        }
+
+        function resetCapitalFlows() {
+            INVESTORS.forEach(p => {
+                p.deposit = 0;
+                p.withdraw = 0;
+            });
+            document.querySelectorAll('#capitalFlowBody input[data-field]').forEach(input => {
+                input.value = '';
+            });
+            render();
+        }
+
+        // 渲染界面
+        function render() {
+            updateCapitalFlowStats();
+
+            const inputEl = document.getElementById('equityInput');
+            let equity = parseFloat(inputEl.value);
+            if (isNaN(equity) || equity < 0) equity = 0;
+
+            const { totalCapital, results } = calculateAll(equity);
+
+            // 更新总盈亏摘要（相对当前合计净出资）
+            const totalPnl = equity - totalCapital;
+            const totalPnlPct = totalCapital > 0 ? (totalPnl / totalCapital) * 100 : 0;
+            const totalPnlEl = document.getElementById('totalPnlDisplay');
+            totalPnlEl.textContent = `${fmtSigned(totalPnl)} (${totalPnl >= 0 ? '+' : ''}${totalPnlPct.toFixed(2)}%)`;
+            totalPnlEl.className = `text-lg sm:text-xl font-bold tabular-nums ${
+                totalPnl > 0.004 ? 'text-emerald-600' : (totalPnl < -0.004 ? 'text-rose-600' : 'text-slate-700')
+            }`;
+
+            const container = document.getElementById('cardsContainer');
+
+            container.innerHTML = results.map(p => {
+                const isProfit = p.pnl > 0.004;
+                const isLoss = p.pnl < -0.004;
+                const pnlColor = isProfit ? 'text-emerald-600' : (isLoss ? 'text-rose-600' : 'text-slate-600');
+
+                let statusBadge = '';
+                if (p.isOperator) {
+                    statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-white">无回本线限制</span>`;
+                } else if (p.recovered) {
+                    statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">已回本 · 触发分成</span>`;
+                } else {
+                    statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">未回本 · 免分成</span>`;
+                }
+
+                const feeRow = p.isOperator
+                    ? `<div class="flex justify-between items-center text-sm">
+                           <span class="text-slate-500">获得 5% 分成</span>
+                           <span class="font-semibold tabular-nums ${p.fee > 0 ? 'text-blue-600' : 'text-slate-400'}">${p.fee > 0 ? '+' : ''}${fmt(p.fee)}</span>
+                       </div>`
+                    : `<div class="flex justify-between items-center text-sm">
+                           <span class="text-slate-500">应付 5% 分成</span>
+                           <span class="font-semibold tabular-nums ${p.fee > 0 ? 'text-rose-600' : 'text-slate-400'}">${p.fee > 0 ? '-' : ''}${fmt(p.fee)}</span>
+                       </div>`;
+
+                const flowHint = (p.deposit > 0 || p.withdraw > 0)
+                    ? `<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">初始 ${fmt(p.initialCapital)} · 入 +${fmt(p.deposit)} · 出 −${fmt(p.withdraw)}</div>`
+                    : '';
+
+                const cardBorder = p.isOperator
+                    ? 'border-blue-300 ring-1 ring-blue-100'
+                    : 'border-slate-200';
+
+                return `
+                    <div class="bg-white rounded-2xl shadow-sm border ${cardBorder} p-5 flex flex-col justify-between space-y-4">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <div>
+                                    <h3 class="text-lg font-bold text-slate-900 flex items-center gap-1.5">
+                                        ${p.name}
+                                        <span class="text-xs font-normal text-slate-400">${p.role}</span>
+                                    </h3>
+                                </div>
+                                ${statusBadge}
+                            </div>
+
+                            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+                                <div class="text-xs font-medium text-slate-500 mb-1">最终到手金额</div>
+                                <div class="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+                                    ${fmt(p.finalValue)}
+                                </div>
+                                <div class="text-xs font-medium mt-1 tabular-nums ${pnlColor}">
+                                    净盈亏：${fmtSigned(p.pnl)}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5 pt-2 border-t border-slate-100">
+                            <div class="flex justify-between items-start text-sm">
+                                <span class="text-slate-500">当前净出资</span>
+                                <div class="text-right">
+                                    <span class="font-medium text-slate-700 tabular-nums">${fmt(p.netCapital)}</span>
+                                    ${flowHint}
+                                </div>
+                            </div>
+                            <div class="flex justify-between items-center text-sm">
+                                <span class="text-slate-500">出资占比</span>
+                                <span class="font-medium text-slate-700 tabular-nums">${(p.ratio * 100).toFixed(2)}%</span>
+                            </div>
+                            <div class="flex justify-between items-center text-sm">
+                                <span class="text-slate-500">分成前基础价值</span>
+                                <span class="font-medium text-slate-700 tabular-nums">${fmt(p.baseValue)}</span>
+                            </div>
+                            <div class="flex justify-between items-center text-sm">
+                                <span class="text-slate-500">回本线 (高水位)</span>
+                                <span class="font-medium text-slate-700 tabular-nums">${p.hwm !== null ? fmt(p.hwm) : '—'}</span>
+                            </div>
+                            ${feeRow}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 快捷设置净值
+        function setEquity(val) {
+            document.getElementById('equityInput').value = val.toFixed(2);
+            render();
+        }
+
+        // 展开/收起规则说明
+        function toggleRules() {
+            const content = document.getElementById('rulesContent');
+            const arrow = document.getElementById('rulesArrow');
+            content.classList.toggle('hidden');
+            arrow.classList.toggle('rotate-180');
+        }
+
+        // 一键复制微信结算明细（使用兼容 iFrame/移动端的 execCommand）
+        function copySettlementText() {
+            const inputEl = document.getElementById('equityInput');
+            let equity = parseFloat(inputEl.value);
+            if (isNaN(equity) || equity < 0) equity = 0;
+
+            const { totalCapital, results } = calculateAll(equity);
+            const [chang, zhou, wang] = results;
+            const totalPnl = equity - totalCapital;
+            const hasFlows = INVESTORS.some(p => p.deposit > 0 || p.withdraw > 0);
+
+            const flowLines = hasFlows
+                ? `\n出入金调整后净出资：
+• 常鸣：${fmt(chang.netCapital)}（入 +${fmt(chang.deposit)} / 出 −${fmt(chang.withdraw)}）
+• 周宇：${fmt(zhou.netCapital)}（入 +${fmt(zhou.deposit)} / 出 −${fmt(zhou.withdraw)}）
+• 王成：${fmt(wang.netCapital)}（入 +${fmt(wang.deposit)} / 出 −${fmt(wang.withdraw)}）`
+                : '';
+
+            const text =
+`【MT5 合资账户结算明细】
+当前总净值：${fmt(equity)}（总盈亏：${fmtSigned(totalPnl)}）
+合资总本金（净出资合计）：${fmt(totalCapital)}${flowLines}
+────────────
+👤 常鸣（主操作人 | 占比 ${(chang.ratio * 100).toFixed(2)}%）
+• 基础价值：${fmt(chang.baseValue)}
+• 获5%分成：+${fmt(chang.fee)}
+• 最终到手：${fmt(chang.finalValue)}（盈亏 ${fmtSigned(chang.pnl)}）
+
+👤 周宇（占比 ${(zhou.ratio * 100).toFixed(2)}% | 回本线 4,396.00）
+• 基础价值：${fmt(zhou.baseValue)}（${zhou.recovered ? '已回本' : '未回本'}）
+• 扣5%分成：-${fmt(zhou.fee)}
+• 最终到手：${fmt(zhou.finalValue)}（盈亏 ${fmtSigned(zhou.pnl)}）
+
+👤 王成（占比 ${(wang.ratio * 100).toFixed(2)}% | 回本线 1,510.00）
+• 基础价值：${fmt(wang.baseValue)}（${wang.recovered ? '已回本' : '未回本'}）
+• 扣5%分成：-${fmt(wang.fee)}
+• 最终到手：${fmt(wang.finalValue)}（盈亏 ${fmtSigned(wang.pnl)}）
+────────────
+注：仅对超过各自历史回本线部分提取5%分成；出资占比按出入金后净出资计算。`;
+
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            textArea.style.top = '0';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                showToast();
+            } catch (err) {
+                console.error('复制失败', err);
+            }
+            document.body.removeChild(textArea);
+        }
+
+        // 显示复制成功提示
+        function showToast() {
+            const toast = document.getElementById('toastMessage');
+            toast.classList.remove('opacity-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2500);
+        }
+
+        // 监听输入实时计算
+        document.getElementById('equityInput').addEventListener('input', render);
+
+        // 页面加载后初始化渲染
+        window.onload = function() {
+            render();
+        };
+    </script>
+</body>
+</html>
